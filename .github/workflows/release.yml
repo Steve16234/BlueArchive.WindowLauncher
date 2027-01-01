@@ -1,0 +1,31 @@
+name: Windows release
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/release.yml']
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and test
+        shell: pwsh
+        run: |
+          dotnet publish -c Release -o dist
+          if ($LASTEXITCODE) { exit 1 }
+          $test = Start-Process ./dist/BlueArchive.WindowLauncher.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($test.ExitCode) { exit 1 }
+          Compress-Archive -Path @('dist/BlueArchive.WindowLauncher.exe','README.md','LICENSE') -DestinationPath BlueArchive.WindowLauncher-win-x64.zip
+      - name: Publish version from project
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content BlueArchive.WindowLauncher.csproj -Raw)).Project.PropertyGroup.Version
+          gh release create "v$version" BlueArchive.WindowLauncher-win-x64.zip --target $env:GITHUB_SHA --title "BlueArchive.WindowLauncher v$version" --notes "Windows x64 · 解压后运行 BlueArchive.WindowLauncher.exe，选择日服游戏目录。支持窗口化和最小化启动。"
